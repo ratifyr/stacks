@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "stacks": [
+    {"id": "angular-dotnet", "file": "tech_stacks/angular-dotnet.md", "ui": true},
+    {"id": "blazor-dotnet", "file": "tech_stacks/blazor-dotnet.md", "ui": true},
+    {"id": "nextjs-dotnet", "file": "tech_stacks/nextjs-dotnet.md", "ui": true},
+    {"id": "nextjs-fastapi", "file": "tech_stacks/nextjs-fastapi.md", "ui": true},
+    {"id": "nextjs-flask", "file": "tech_stacks/nextjs-flask.md", "ui": true}
+  ]
+}

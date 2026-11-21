@@ -1,0 +1,99 @@
+# ratifyr stacks
+
+The tech-stack templates [ratifyr](https://github.com/ratifyr/ratifyr) copies into the repositories it
+builds: one document per stack, the convention files written into a generated repository, and the
+`AGENTS.md` paragraphs for each language ecosystem. MIT-licensed, so everything here that lands in
+your repository is yours to keep, change and ship.
+
+**Naming.** The repository is `ratifyr/stacks`; a checkout directory is `stacks/`. There is no
+repository called `ratifyr-stacks`.
+
+## What each file is for
+
+| Path | Used by ratifyr for |
+|---|---|
+| `stacks.json` | The catalog: one entry per stack (`id`, `file`, `ui`). The picker lists these. |
+| `tech_stacks/<id>.md` | The stack document shown in the tech-stack picker, editable before approval, then written to `.ai-dev-workflow/tech-stack.md` in the target repository. Its first `# ` heading is the title the picker shows. |
+| `agents-md/AGENTS.md` | The `AGENTS.md` written into a new repository. |
+| `agents-md/design-guidance.md` | The design paragraph appended to `AGENTS.md` once `design/` exists (also at `design/guidance.md`, see below). |
+| `github/copilot-instructions.md` | `.github/copilot-instructions.md` for GitHub Copilot. |
+| `playwright/playwright.config.ts` | The Playwright config the end-to-end stage gives the model as the reference shape. |
+| `dotnet/Directory.Build.props` | Written at a .NET solution root: analyzers and build rules. |
+| `python/ruff.toml`, `python/mypy.ini` | Written at a Python project root: lint and typing rules. |
+| `<key>/guidance.md` (`dotnet`, `node`, `python`, `design`) | The paragraph appended to the target repository's `AGENTS.md` for that ecosystem. |
+| `dotnet/previous-guidance/*.md` | Earlier versions of a paragraph, so a repository onboarded earlier gets the paragraph replaced in place instead of a second copy. |
+| `scripts/validate.py` | Checks `stacks.json` against the files (CI runs it on every PR and tag). |
+
+The guidance paragraphs moved here from ratifyr's agent (`agent/src/preflight_nodes.py`), byte for
+byte:
+
+| File | Came from |
+|---|---|
+| `dotnet/guidance.md` | `_DOTNET.guidance` |
+| `dotnet/previous-guidance/before-v4.md` | `_DOTNET.previous_guidance[0]` (the paragraph before template v4) |
+| `node/guidance.md` | `_NODE.guidance` |
+| `python/guidance.md` | `_PYTHON.guidance` |
+| `design/guidance.md` | `_DESIGN.guidance`, which the agent loads from `agents-md/design-guidance.md` (identical bytes; the agent reads `design/guidance.md` once it consumes this repository, and `agents-md/design-guidance.md` then goes) |
+
+Which ecosystems exist (.NET, JavaScript/TypeScript, Python, plus the design paragraph) is decided by
+the agent. A fork can change every file and paragraph; adding a fourth ecosystem such as Java or Go is
+an agent change.
+
+## Rules for changing a file
+
+- **A stack `id` is stable forever.** It is stamped into every session's approved tech stack. Add new
+  ids; never rename or reuse one.
+- **`ui`** says whether the stack has a user interface (end-to-end tests and screenshots run for UI
+  stacks). It replaces guessing from the id.
+- **The version stamp.** `dotnet/Directory.Build.props`, `python/ruff.toml` and `python/mypy.ini`
+  carry the line `DO NOT MODIFY THIS FILE DURING FEATURE WORK` and an `aidw-template-version: N`
+  stamp. ratifyr rewrites the copy in a target repository only when the bundled stamp is higher, so
+  **any change to one of these files must bump its stamp**, or repositories onboarded earlier never
+  receive it. Keep both lines.
+- **Stack documents** have no fixed heading contract (ratifyr reports a missing field honestly), but
+  the five here share these sections, and a new one should too: Overview, Stack facts, Repository
+  layout, Package managers, Scaffolding commands, Build & run commands, Testing, Conventions,
+  Authentication, Security headers, Observability.
+- **Scaffold and build commands run inside ratifyr's sandbox image**, so they may only use the
+  toolchain it ships (below). A fork that needs more tools builds its own sandbox
+  `FROM ghcr.io/ratifyr/ratifyr-sandbox@sha256:…` and adds them with `apt-get install`.
+
+## The sandbox toolchain
+
+> The toolchain image carries the two newest GA majors of each runtime — .NET, Node.js and Python —
+> and defaults to the newest. A new major is added on its GA day (never a preview or RC); the major
+> two back leaves the image in the same change and stays available on demand. A repository selects
+> its runtime with the file its ecosystem already uses (`global.json`; `.nvmrc`, `.node-version`,
+> `.tool-versions`, `mise.toml` or `package.json` `engines`; `.python-version` or `requires-python`).
+> A version that is not in the image but still supported by its vendor is installed at session start
+> from the vendor and cached on the host. Frameworks and their CLIs (Angular, Next.js, Vite, Nuxt,
+> Astro, Expo, TypeScript, Prettier …) are not part of the image: they are the project's own npm
+> dependencies at the version its lockfile says, and scaffolding runs `npx -p <package>@latest`.
+
+The exact versions of every tool in a given image are listed in `SUPPORTED-TOOLCHAINS.md` in
+[`ratifyr/images`](https://github.com/ratifyr/images), generated from that image's lock.
+
+## Forking for your own stacks
+
+1. Fork this repository (or create your own with the same layout).
+2. Replace, add or delete stacks: one `tech_stacks/<id>.md` per stack and one `stacks.json` entry
+   each, with a new `id` that is stable from then on. Keep at least one stack.
+3. Change the convention files and paragraphs as you like; bump the stamp on any stamped file you
+   change.
+4. Run `python3 scripts/validate.py` (and `python3 scripts/validate.py --self-test`) until it prints
+   `valid`. ratifyr runs the same checks at startup and refuses to start on a broken checkout.
+5. Point ratifyr at your fork, either way:
+
+| Way | How |
+|---|---|
+| Baked into your agent image | `docker build --build-arg TEMPLATES_REPO=https://github.com/acme/stacks.git --build-arg TEMPLATES_REF=v3 agent/` |
+| Mounted, no rebuild | compose `volumes: ["./stacks:/app/templates:ro"]` (on Azure, an Azure Files mount), with `AIDW_TEMPLATES_DIR` left at its default `templates` — or set `AIDW_TEMPLATES_DIR` to wherever you mount it |
+
+Validate a checkout with the exact checks the agent uses (once ratifyr's public agent image exists):
+`docker run --rm -v "$PWD:/stacks:ro" ghcr.io/ratifyr/ratifyr-agent:<tag> python -m src.templates_check /stacks`.
+
+## License
+
+MIT, see `LICENSE`. Files ratifyr copies from here into a generated repository are under this MIT
+license, never under the ratifyr License. Packages a stack file references (NuGet analyzers, npm and
+PyPI packages) are restored by your own build under their own licenses.
