@@ -27,8 +27,8 @@ STAMPED_FILES = ("dotnet/Directory.Build.props", "python/ruff.toml", "python/myp
 SENTINEL = "DO NOT MODIFY THIS FILE DURING FEATURE WORK"
 STAMP_RE = re.compile(r"aidw-template-version:\s*\d+")
 # Files the agent reads by fixed path today (template_loader / graph.py prompt injection).
-REQUIRED_FILES = ("agents-md/AGENTS.md", "agents-md/design-guidance.md", "github/copilot-instructions.md",
-                  "playwright/playwright.config.ts")
+REQUIRED_FILES = ("agents-md/AGENTS.md", "github/copilot-instructions.md", "playwright/playwright.config.ts",
+                  "design/guidance.md")
 
 
 def problems(root: Path) -> list[str]:

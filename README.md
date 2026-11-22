@@ -15,7 +15,6 @@ repository called `ratifyr-stacks`.
 | `stacks.json` | The catalog: one entry per stack (`id`, `file`, `ui`). The picker lists these. |
 | `tech_stacks/<id>.md` | The stack document shown in the tech-stack picker, editable before approval, then written to `.ai-dev-workflow/tech-stack.md` in the target repository. Its first `# ` heading is the title the picker shows. |
 | `agents-md/AGENTS.md` | The `AGENTS.md` written into a new repository. |
-| `agents-md/design-guidance.md` | The design paragraph appended to `AGENTS.md` once `design/` exists (also at `design/guidance.md`, see below). |
 | `github/copilot-instructions.md` | `.github/copilot-instructions.md` for GitHub Copilot. |
 | `playwright/playwright.config.ts` | The Playwright config the end-to-end stage gives the model as the reference shape. |
 | `dotnet/Directory.Build.props` | Written at a .NET solution root: analyzers and build rules. |
@@ -33,7 +32,7 @@ byte:
 | `dotnet/previous-guidance/before-v4.md` | `_DOTNET.previous_guidance[0]` (the paragraph before template v4) |
 | `node/guidance.md` | `_NODE.guidance` |
 | `python/guidance.md` | `_PYTHON.guidance` |
-| `design/guidance.md` | `_DESIGN.guidance`, which the agent loads from `agents-md/design-guidance.md` (identical bytes; the agent reads `design/guidance.md` once it consumes this repository, and `agents-md/design-guidance.md` then goes) |
+| `design/guidance.md` | `_DESIGN.guidance` (appended once the target repository has a `design/` folder) |
 
 Which ecosystems exist (.NET, JavaScript/TypeScript, Python, plus the design paragraph) is decided by
 the agent. A fork can change every file and paragraph; adding a fourth ecosystem such as Java or Go is
