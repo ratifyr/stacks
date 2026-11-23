@@ -1,7 +1,10 @@
 """Validate a ratifyr stacks checkout: stacks.json against the files beside it.
 
-Run from the repository root:  python3 scripts/validate.py [ROOT]
+Run from the repository root:  python3 scripts/validate.py [ROOT] [--baked BAKED.json]
 Self-check (builds broken copies and asserts each is refused):  python3 scripts/validate.py --self-test
+
+--baked: the toolchain's baked runtime set (ratifyr ships it as agent/src/sandbox/baked-runtimes.json,
+`{"runtimes": {"node": ["26", "24"], ...}}`); with it, every stack's `runtimes` major must be baked.
 Stdlib only. Exit 0 = valid; exit 1 = every problem printed, one per line.
 
 The ratifyr agent runs the same checks at startup (templates_check.py) and refuses to start on a
@@ -29,9 +32,28 @@ STAMP_RE = re.compile(r"aidw-template-version:\s*\d+")
 # Files the agent reads by fixed path today (template_loader / graph.py prompt injection).
 REQUIRED_FILES = ("agents-md/AGENTS.md", "github/copilot-instructions.md", "playwright/playwright.config.ts",
                   "design/guidance.md")
+# A stack's optional `runtimes`: the runtime majors it targets, each a runtime the sandbox can install
+# (bootstrap.sh: .NET via global.json, Node via mise, Python via uv). Majors only, as strings.
+RUNTIME_RE = {"dotnet": re.compile(r"[1-9][0-9]?"), "node": re.compile(r"[1-9][0-9]?"), "python": re.compile(r"3\.[0-9]{1,2}")}
 
 
-def problems(root: Path) -> list[str]:
+def _runtime_problems(where: str, runtimes: object, baked: dict[str, list[str]] | None) -> list[str]:
+    """Shape of one entry's `runtimes`, and, given the baked set, that each named major is baked."""
+    if not isinstance(runtimes, dict) or not runtimes:
+        return [f'{where}: runtimes must be a non-empty object such as {{"node": "26"}}']
+    found: list[str] = []
+    for name, major in runtimes.items():
+        rx = RUNTIME_RE.get(name)
+        if rx is None:
+            found.append(f"{where}: runtimes.{name} is not a runtime the sandbox installs (known: {', '.join(RUNTIME_RE)})")
+        elif not isinstance(major, str) or not rx.fullmatch(major):
+            found.append(f"{where}: runtimes.{name} {major!r} must be a major version string matching {rx.pattern}")
+        elif baked is not None and major not in baked.get(name, []):
+            found.append(f"{where}: runtimes.{name} {major} is not baked into the toolchain (baked: {', '.join(baked.get(name, [])) or 'none'})")
+    return found
+
+
+def problems(root: Path, baked: dict[str, list[str]] | None = None) -> list[str]:
     found: list[str] = []
     try:
         manifest = json.loads((root / "stacks.json").read_text(encoding="utf-8"))
@@ -61,6 +83,8 @@ def problems(root: Path) -> list[str]:
             seen.add(sid)
         if not isinstance(ui, bool):
             found.append(f"{where}: ui must be true or false")
+        if "runtimes" in entry:
+            found += _runtime_problems(where, entry["runtimes"], baked)
         if not isinstance(file, str) or not file.startswith("tech_stacks/") or ".." in Path(file).parts:
             found.append(f"{where}: file {file!r} must be a path under tech_stacks/")
             continue
@@ -107,7 +131,34 @@ def _self_test(root: Path) -> None:
             found = problems(copy)
             assert any(expect[name] in p for p in found), (name, found)
             print(f"self-test: {name} -> refused: {found[0]}")
+    _self_test_runtimes(root)
     print("self-test: ok")
+
+
+def _self_test_runtimes(root: Path) -> None:
+    """`runtimes` shape errors are refused; a valid one passes; with --baked, an unbaked major is refused."""
+    baked = {"dotnet": ["11", "10"], "node": ["26", "24"], "python": ["3.15", "3.14"]}
+    runs = {
+        "unknown runtime": ({"go": "1"}, None, "not a runtime the sandbox installs"),
+        "minor, not major": ({"node": "26.1"}, None, "must be a major version string"),
+        "python 2": ({"python": "2.7"}, None, "must be a major version string"),
+        "number, not string": ({"dotnet": 11}, None, "must be a major version string"),
+        "empty object": ({}, None, "non-empty object"),
+        "not baked": ({"node": "22"}, baked, "is not baked into the toolchain"),
+    }
+    for name, (runtimes, baked_set, expected) in [*runs.items(), ("valid", ({"node": "26", "python": "3.15"}, baked, ""))]:
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = Path(tmp) / "stacks"
+            shutil.copytree(root, copy, ignore=shutil.ignore_patterns(".git"))
+            manifest = json.loads((copy / "stacks.json").read_text(encoding="utf-8"))
+            manifest["stacks"][0]["runtimes"] = runtimes
+            (copy / "stacks.json").write_text(json.dumps(manifest), encoding="utf-8")
+            found = problems(copy, baked_set)
+            if not expected:
+                assert found == [], (name, found)
+                continue
+            assert any(expected in p for p in found), (name, found)
+            print(f"self-test: runtimes {name} -> refused: {found[0]}")
 
 
 if __name__ == "__main__":
@@ -116,8 +167,13 @@ if __name__ == "__main__":
     if args[:1] == ["--self-test"]:
         _self_test(here)
         sys.exit(0)
+    baked_set = None
+    if "--baked" in args:
+        at = args.index("--baked")
+        baked_set = json.loads(Path(args[at + 1]).read_text(encoding="utf-8"))["runtimes"]
+        del args[at:at + 2]
     root = Path(args[0]) if args else here
-    issues = problems(root)
+    issues = problems(root, baked_set)
     for issue in issues:
         print(issue)
     print("valid" if not issues else f"{len(issues)} problem(s)")

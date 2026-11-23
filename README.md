@@ -12,7 +12,7 @@ repository called `ratifyr-stacks`.
 
 | Path | Used by ratifyr for |
 |---|---|
-| `stacks.json` | The catalog: one entry per stack (`id`, `file`, `ui`). The picker lists these. |
+| `stacks.json` | The catalog: one entry per stack (`id`, `file`, `ui`, optional `runtimes`). The picker lists these. |
 | `tech_stacks/<id>.md` | The stack document shown in the tech-stack picker, editable before approval, then written to `.ai-dev-workflow/tech-stack.md` in the target repository. Its first `# ` heading is the title the picker shows. |
 | `agents-md/AGENTS.md` | The `AGENTS.md` written into a new repository. |
 | `github/copilot-instructions.md` | `.github/copilot-instructions.md` for GitHub Copilot. |
@@ -44,6 +44,13 @@ an agent change.
   ids; never rename or reuse one.
 - **`ui`** says whether the stack has a user interface (end-to-end tests and screenshots run for UI
   stacks). It replaces guessing from the id.
+- **`runtimes`** (optional) names the runtime majors a stack targets, as strings:
+  `{"dotnet": "11", "node": "26", "python": "3.15"}`, each key optional. Name one only when the stack
+  document itself pins it; the five stacks here target whatever the toolchain defaults to, so they
+  name none. `scripts/validate.py --baked <file>` and ratifyr's startup check compare it with the
+  toolchain's baked set (ratifyr ships it as `agent/src/sandbox/baked-runtimes.json`), so a stack
+  can never silently target a dropped runtime: ratifyr refuses a key it cannot install at all and
+  warns about a major it would install on demand.
 - **The version stamp.** `dotnet/Directory.Build.props`, `python/ruff.toml` and `python/mypy.ini`
   carry the line `DO NOT MODIFY THIS FILE DURING FEATURE WORK` and an `aidw-template-version: N`
   stamp. ratifyr rewrites the copy in a target repository only when the bundled stamp is higher, so
@@ -80,7 +87,8 @@ The exact versions of every tool in a given image are listed in `SUPPORTED-TOOLC
 3. Change the convention files and paragraphs as you like; bump the stamp on any stamped file you
    change.
 4. Run `python3 scripts/validate.py` (and `python3 scripts/validate.py --self-test`) until it prints
-   `valid`. ratifyr runs the same checks at startup and refuses to start on a broken checkout.
+   `valid`; add `--baked <ratifyr's agent/src/sandbox/baked-runtimes.json>` when a stack names
+   `runtimes`. ratifyr runs the same checks at startup and refuses to start on a broken checkout.
 5. Point ratifyr at your fork, either way:
 
 | Way | How |
