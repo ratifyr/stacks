@@ -1,0 +1,32 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Renovate keeps only this repository's own CI action pins current. Template files are never touched: what a generated repository receives changes only by a reviewed edit (for the stamped files, with a stamp bump: README, 'The version stamp').",
+  "extends": [
+    "config:recommended",
+    ":disableDependencyDashboard",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "enabledManagers": [
+    "github-actions"
+  ],
+  "includePaths": [
+    ".github/workflows/**"
+  ],
+  "schedule": [
+    "after 1am and before 5am"
+  ],
+  "timezone": "UTC",
+  "ignoreUnstable": true,
+  "minimumReleaseAge": "7 days",
+  "internalChecksFilter": "strict",
+  "packageRules": [
+    {
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "labels": [
+        "needs-human"
+      ]
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 # ratifyr stacks
 
 [![validate](https://github.com/ratifyr/stacks/actions/workflows/validate.yml/badge.svg)](https://github.com/ratifyr/stacks/actions/workflows/validate.yml)
-[![CodeQL](https://github.com/ratifyr/stacks/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/ratifyr/stacks/security/code-scanning)
+[![CodeQL](https://github.com/ratifyr/stacks/actions/workflows/codeql.yml/badge.svg)](https://github.com/ratifyr/stacks/security/code-scanning)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/ratifyr/stacks/badge)](https://scorecard.dev/viewer/?uri=github.com/ratifyr/stacks)
 [![License: MIT](https://img.shields.io/github/license/ratifyr/stacks)](LICENSE)
 
