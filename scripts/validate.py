@@ -37,32 +37,96 @@ REQUIRED_FILES = ("agents-md/AGENTS.md", "github/copilot-instructions.md", "play
 RUNTIME_RE = {"dotnet": re.compile(r"[1-9][0-9]?"), "node": re.compile(r"[1-9][0-9]?"), "python": re.compile(r"3\.[0-9]{1,2}")}
 
 
+def _runtime_problem(where: str, name: str, major: object, baked: dict[str, list[str]] | None) -> str | None:
+    """The problem with one `runtimes` entry, or None when it is a well-formed (and, given the set, baked) major."""
+    rx = RUNTIME_RE.get(name)
+    if rx is None:
+        return f"{where}: runtimes.{name} is not a runtime the sandbox installs (known: {', '.join(RUNTIME_RE)})"
+    if not isinstance(major, str) or not rx.fullmatch(major):
+        return f"{where}: runtimes.{name} {major!r} must be a major version string matching {rx.pattern}"
+    if baked is not None and major not in baked.get(name, []):
+        return f"{where}: runtimes.{name} {major} is not baked into the toolchain (baked: {', '.join(baked.get(name, [])) or 'none'})"
+    return None
+
+
 def _runtime_problems(where: str, runtimes: object, baked: dict[str, list[str]] | None) -> list[str]:
     """Shape of one entry's `runtimes`, and, given the baked set, that each named major is baked."""
     if not isinstance(runtimes, dict) or not runtimes:
         return [f'{where}: runtimes must be a non-empty object such as {{"node": "26"}}']
-    found: list[str] = []
-    for name, major in runtimes.items():
-        rx = RUNTIME_RE.get(name)
-        if rx is None:
-            found.append(f"{where}: runtimes.{name} is not a runtime the sandbox installs (known: {', '.join(RUNTIME_RE)})")
-        elif not isinstance(major, str) or not rx.fullmatch(major):
-            found.append(f"{where}: runtimes.{name} {major!r} must be a major version string matching {rx.pattern}")
-        elif baked is not None and major not in baked.get(name, []):
-            found.append(f"{where}: runtimes.{name} {major} is not baked into the toolchain (baked: {', '.join(baked.get(name, [])) or 'none'})")
-    return found
+    return [p for name, major in runtimes.items() if (p := _runtime_problem(where, name, major, baked))]
 
 
-def problems(root: Path, baked: dict[str, list[str]] | None = None) -> list[str]:
-    found: list[str] = []
+def _load_manifest(root: Path) -> tuple[dict | None, list[str]]:
+    """stacks.json parsed, or None with the reason it cannot be read as an object."""
     try:
         manifest = json.loads((root / "stacks.json").read_text(encoding="utf-8"))
     except FileNotFoundError:
-        return ["stacks.json is missing"]
+        return None, ["stacks.json is missing"]
     except json.JSONDecodeError as exc:
-        return [f"stacks.json is not valid JSON: {exc}"]
+        return None, [f"stacks.json is not valid JSON: {exc}"]
     if not isinstance(manifest, dict):
-        return ["stacks.json must be an object"]
+        return None, ["stacks.json must be an object"]
+    return manifest, []
+
+
+def _id_problems(where: str, sid: object, seen: set[str]) -> list[str]:
+    """An entry's id: well-formed and unique (recorded in `seen` when it is)."""
+    if not isinstance(sid, str) or not ID_RE.fullmatch(sid):
+        return [f"{where}: id {sid!r} must match {ID_RE.pattern}"]
+    if sid in seen:
+        return [f"{where}: duplicate id {sid!r}"]
+    seen.add(sid)
+    return []
+
+
+def _stack_file_problems(where: str, file: object, root: Path) -> list[str]:
+    """An entry's `file`: a path under tech_stacks/ that exists and has a '# ' title near the top."""
+    if not isinstance(file, str) or not file.startswith("tech_stacks/") or ".." in Path(file).parts:
+        return [f"{where}: file {file!r} must be a path under tech_stacks/"]
+    path = root / file
+    if not path.is_file():
+        return [f"{where}: file {file} does not exist"]
+    if not any(line.startswith("# ") for line in path.read_text(encoding="utf-8").splitlines()[:5]):
+        return [f"{where}: {file} needs a '# ' title heading near the top (the picker shows it)"]
+    return []
+
+
+def _entry_problems(where: str, entry: object, root: Path, seen: set[str], baked: dict[str, list[str]] | None) -> list[str]:
+    """Every problem with one `stacks[]` entry."""
+    if not isinstance(entry, dict):
+        return [f"{where} must be an object"]
+    found = _id_problems(where, entry.get("id"), seen)
+    if not isinstance(entry.get("ui"), bool):
+        found.append(f"{where}: ui must be true or false")
+    if "runtimes" in entry:
+        found += _runtime_problems(where, entry["runtimes"], baked)
+    return found + _stack_file_problems(where, entry.get("file"), root)
+
+
+def _stamped_problem(root: Path, rel: str) -> str | None:
+    """A stamped file that is missing or has lost its sentinel line or version stamp."""
+    path = root / rel
+    if not path.is_file():
+        return f"{rel} is missing"
+    text = path.read_text(encoding="utf-8")
+    if SENTINEL not in text or not STAMP_RE.search(text):
+        return f"{rel} must keep the '{SENTINEL}' line and an 'aidw-template-version: N' stamp"
+    return None
+
+
+def _tree_problems(root: Path) -> list[str]:
+    """The fixed-path files the agent reads: guidance per ecosystem, required files, stamped files."""
+    found = [f"{key}/guidance.md is missing (the agent appends it to AGENTS.md)"
+             for key in GUIDANCE_KEYS if not (root / key / "guidance.md").is_file()]
+    found += [f"{rel} is missing" for rel in REQUIRED_FILES if not (root / rel).is_file()]
+    return found + [p for rel in STAMPED_FILES if (p := _stamped_problem(root, rel))]
+
+
+def problems(root: Path, baked: dict[str, list[str]] | None = None) -> list[str]:
+    """Every problem in a stacks checkout at `root`, one message each; empty when it is valid."""
+    manifest, found = _load_manifest(root)
+    if manifest is None:
+        return found
     if manifest.get("schema_version") not in SCHEMA_VERSIONS:
         found.append(f"stacks.json schema_version {manifest.get('schema_version')!r} is not one of {sorted(SCHEMA_VERSIONS)}")
     stacks = manifest.get("stacks")
@@ -70,47 +134,12 @@ def problems(root: Path, baked: dict[str, list[str]] | None = None) -> list[str]
         return found + ["stacks.json needs a non-empty \"stacks\" list"]
     seen: set[str] = set()
     for i, entry in enumerate(stacks):
-        where = f"stacks[{i}]"
-        if not isinstance(entry, dict):
-            found.append(f"{where} must be an object")
-            continue
-        sid, file, ui = entry.get("id"), entry.get("file"), entry.get("ui")
-        if not isinstance(sid, str) or not ID_RE.fullmatch(sid):
-            found.append(f"{where}: id {sid!r} must match {ID_RE.pattern}")
-        elif sid in seen:
-            found.append(f"{where}: duplicate id {sid!r}")
-        else:
-            seen.add(sid)
-        if not isinstance(ui, bool):
-            found.append(f"{where}: ui must be true or false")
-        if "runtimes" in entry:
-            found += _runtime_problems(where, entry["runtimes"], baked)
-        if not isinstance(file, str) or not file.startswith("tech_stacks/") or ".." in Path(file).parts:
-            found.append(f"{where}: file {file!r} must be a path under tech_stacks/")
-            continue
-        path = root / file
-        if not path.is_file():
-            found.append(f"{where}: file {file} does not exist")
-        elif not any(line.startswith("# ") for line in path.read_text(encoding="utf-8").splitlines()[:5]):
-            found.append(f"{where}: {file} needs a '# ' title heading near the top (the picker shows it)")
-    for key in GUIDANCE_KEYS:
-        if not (root / key / "guidance.md").is_file():
-            found.append(f"{key}/guidance.md is missing (the agent appends it to AGENTS.md)")
-    for rel in REQUIRED_FILES:
-        if not (root / rel).is_file():
-            found.append(f"{rel} is missing")
-    for rel in STAMPED_FILES:
-        path = root / rel
-        if not path.is_file():
-            found.append(f"{rel} is missing")
-            continue
-        text = path.read_text(encoding="utf-8")
-        if SENTINEL not in text or not STAMP_RE.search(text):
-            found.append(f"{rel} must keep the '{SENTINEL}' line and an 'aidw-template-version: N' stamp")
-    return found
+        found += _entry_problems(f"stacks[{i}]", entry, root, seen, baked)
+    return found + _tree_problems(root)
 
 
 def _self_test(root: Path) -> None:
+    """Breaks copies of the checkout one way each and asserts every break is refused by name."""
     assert problems(root) == [], problems(root)
     cases = {
         "missing file": lambda r: (r / "tech_stacks" / "nextjs-flask.md").unlink(),
