@@ -138,6 +138,18 @@ def problems(root: Path, baked: dict[str, list[str]] | None = None) -> list[str]
     return found + _tree_problems(root)
 
 
+def _edit_manifest(root: Path, edit) -> None:
+    """Rewrite stacks.json in a broken copy after applying `edit` to the parsed document."""
+    manifest = json.loads((root / "stacks.json").read_text(encoding="utf-8"))
+    edit(manifest)
+    (root / "stacks.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+
+def _first_file(root: Path) -> str:
+    """The first catalog entry's stack document (repo-relative)."""
+    return json.loads((root / "stacks.json").read_text(encoding="utf-8"))["stacks"][0]["file"]
+
+
 def _self_test(root: Path) -> None:
     """Breaks copies of the checkout one way each and asserts every break is refused by name."""
     assert problems(root) == [], problems(root)
@@ -149,9 +161,25 @@ def _self_test(root: Path) -> None:
             (r / "stacks.json").read_text(encoding="utf-8").replace('"schema_version": 1', '"schema_version": 9'), encoding="utf-8"),
         "missing guidance": lambda r: (r / "node" / "guidance.md").unlink(),
         "stamp removed": lambda r: (r / "python" / "ruff.toml").write_text("line-length = 100\n", encoding="utf-8"),
+        "no stacks.json": lambda r: (r / "stacks.json").unlink(),
+        "not JSON": lambda r: (r / "stacks.json").write_text("{", encoding="utf-8"),
+        "not an object": lambda r: (r / "stacks.json").write_text("[]", encoding="utf-8"),
+        "empty stacks": lambda r: _edit_manifest(r, lambda m: m.update(stacks=[])),
+        "entry not an object": lambda r: _edit_manifest(r, lambda m: m["stacks"].__setitem__(0, "x")),
+        "bad id": lambda r: _edit_manifest(r, lambda m: m["stacks"][0].update(id="Bad Id")),
+        "ui not a bool": lambda r: _edit_manifest(r, lambda m: m["stacks"][0].update(ui="yes")),
+        "file outside": lambda r: _edit_manifest(r, lambda m: m["stacks"][0].update(file="../x.md")),
+        "no title": lambda r: (r / _first_file(r)).write_text("no heading here\n", encoding="utf-8"),
+        "required file": lambda r: (r / "agents-md" / "AGENTS.md").unlink(),
+        "stamped file missing": lambda r: (r / "python" / "mypy.ini").unlink(),
     }
     expect = {"missing file": "does not exist", "duplicate id": "duplicate id", "bad schema_version": "schema_version",
-              "missing guidance": "node/guidance.md", "stamp removed": "python/ruff.toml"}
+              "missing guidance": "node/guidance.md", "stamp removed": "python/ruff.toml",
+              "no stacks.json": "stacks.json is missing", "not JSON": "not valid JSON", "not an object": "must be an object",
+              "empty stacks": "non-empty", "entry not an object": "stacks[0] must be an object", "bad id": "must match",
+              "ui not a bool": "ui must be true or false", "file outside": "must be a path under tech_stacks/",
+              "no title": "title heading", "required file": "agents-md/AGENTS.md is missing",
+              "stamped file missing": "python/mypy.ini is missing"}
     for name, breaker in cases.items():
         with tempfile.TemporaryDirectory() as tmp:
             copy = Path(tmp) / "stacks"
