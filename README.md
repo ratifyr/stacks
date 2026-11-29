@@ -1,5 +1,10 @@
 # ratifyr stacks
 
+[![validate](https://github.com/ratifyr/stacks/actions/workflows/validate.yml/badge.svg)](https://github.com/ratifyr/stacks/actions/workflows/validate.yml)
+[![CodeQL](https://github.com/ratifyr/stacks/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/ratifyr/stacks/security/code-scanning)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/ratifyr/stacks/badge)](https://scorecard.dev/viewer/?uri=github.com/ratifyr/stacks)
+[![License: MIT](https://img.shields.io/github/license/ratifyr/stacks)](LICENSE)
+
 The tech-stack templates [ratifyr](https://github.com/ratifyr/ratifyr) copies into the repositories it
 builds: one document per stack, the convention files written into a generated repository, and the
 `AGENTS.md` paragraphs for each language ecosystem. MIT-licensed, so everything here that lands in
