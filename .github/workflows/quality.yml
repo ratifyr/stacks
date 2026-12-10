@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ratifyr/images/codescan@7d73341405288da178438b5322e5f73b04186f50
+      - uses: ratifyr/images/codescan@2d70ab4b9719dd8cf7142d06158e9900d10477ea
         id: scan
         with:
           image: ${{ env.CODESCAN_IMAGE }}
