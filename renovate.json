@@ -21,6 +21,16 @@
   "internalChecksFilter": "strict",
   "packageRules": [
     {
+      "description": "Action pins: digest, patch and minor updates automerge once every check is green.",
+      "matchUpdateTypes": [
+        "digest",
+        "pin",
+        "patch",
+        "minor"
+      ],
+      "automerge": true
+    },
+    {
       "matchUpdateTypes": [
         "major"
       ],
