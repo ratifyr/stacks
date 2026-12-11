@@ -35,6 +35,13 @@ modern convention (uv, pnpm, poetry) is installed just because it is common else
 entry means it genuinely is not on PATH here, and a wrong package manager silently breaks whatever
 consumes that command.
 
+## Target Ubuntu 26.04 LTS
+
+This repository is built and tested on Ubuntu 26.04 LTS: the sandbox runs ratifyr's toolchain image.
+A CI workflow you add runs on `ubuntu-26.04`, and a Dockerfile you add starts from an Ubuntu
+26.04-based image wherever the vendor publishes one, so CI, containers and the sandbox run the same
+release.
+
 ## No analytics SDKs without an explicit requirement
 
 Do not add an analytics, telemetry, session-replay or tracking SDK, or any library that sends usage
