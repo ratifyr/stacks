@@ -12,10 +12,6 @@
   "includePaths": [
     ".github/workflows/**"
   ],
-  "schedule": [
-    "after 1am and before 5am"
-  ],
-  "timezone": "UTC",
   "ignoreUnstable": true,
   "minimumReleaseAge": "7 days",
   "internalChecksFilter": "strict",
