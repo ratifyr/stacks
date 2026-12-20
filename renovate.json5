@@ -1,0 +1,66 @@
+{
+  // Lets editors check and autocomplete this file against Renovate's schema; Renovate itself ignores it.
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+
+  // Free text for people; Renovate ignores it. Most rules below have one too, saying why they exist.
+  "description": "Renovate keeps only this repository's own CI action pins current. Template files are never touched: what a generated repository receives changes only by a reviewed edit (for the stamped files, with a stamp bump: README, 'The version stamp').",
+
+  // Presets this file builds on. config:recommended: Renovate's recommended defaults (among them at most
+  // 10 open Renovate PRs at once, and 2 new PRs an hour). :disableDependencyDashboard: no
+  // "Dependency Dashboard" issue in the repository. helpers:pinGitHubActionDigests: pin every action
+  // to a commit SHA, the version kept as a comment.
+  "extends": [
+    "config:recommended",
+    ":disableDependencyDashboard",
+    "helpers:pinGitHubActionDigests"
+  ],
+
+  // Only these managers run. github-actions reads the `uses:` lines of workflow files; every other
+  // manager (npm, nuget, dockerfile, ...) is off, so no template dependency is ever proposed.
+  "enabledManagers": [
+    "github-actions"
+  ],
+
+  // Only files under these paths are read: this repository's own CI workflows.
+  "includePaths": [
+    ".github/workflows/**"
+  ],
+
+  // Never propose a pre-release (alpha, beta, rc), unless the current version already is one.
+  "ignoreUnstable": true,
+
+  // Cool-off: a version must have been published this long before Renovate proposes it, so a broken
+  // or compromised release is usually pulled before it reaches us. Rules below can override it.
+  "minimumReleaseAge": "7 days",
+
+  // strict: create no branch or PR until Renovate's own checks (the cool-off above) pass, instead of
+  // opening it early with a pending status.
+  "internalChecksFilter": "strict",
+
+  // Each rule: its match* keys pick updates (all of them must match); its other keys change how those
+  // updates are handled. Rules apply top to bottom, so a later rule overrides an earlier one.
+  //   matchUpdateTypes  major, minor, patch; digest (same tag, new action commit); pin (adding a commit pin
+  //                     where there was none)
+  //   automerge         true: GitHub merges the PR once every required check passes, without a person
+  //   labels            the PR's labels; needs-human marks PRs a person merges
+  "packageRules": [
+    {
+      "description": "Action pins: digest, patch and minor updates automerge once every check is green.",
+      "matchUpdateTypes": [
+        "digest",
+        "pin",
+        "patch",
+        "minor"
+      ],
+      "automerge": true
+    },
+    {
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "labels": [
+        "needs-human"
+      ]
+    }
+  ]
+}
