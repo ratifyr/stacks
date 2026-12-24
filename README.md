@@ -32,6 +32,8 @@ repository called `ratifyr-stacks`.
 | `python/ruff.toml`, `python/mypy.ini` | Written at a Python project root: lint and typing rules. |
 | `<key>/guidance.md` (`dotnet`, `node`, `python`, `design`) | The paragraph appended to the target repository's `AGENTS.md` for that ecosystem. |
 | `dotnet/previous-guidance/*.md` | Earlier versions of a paragraph, so a repository onboarded earlier gets the paragraph replaced in place instead of a second copy. |
+| `samples/<id>/appscan.json` | The stack's start file: how each process builds and starts, dev and prod ([schema](https://raw.githubusercontent.com/ratifyr/images/main/appscan/src/appscan/schema/app-1.json)). The build stage copies it to the target repository's root and changes only what that app differs in. ratifyr's end-to-end stage and the appscan Action both boot the app from it. No `routes`, `anonymous` or config names here: the platform and the app add those. |
+| `samples/<id>/ci.yml` | The CI workflow ratifyr writes into the target repository as `.github/workflows/ratifyr.yml`: codescan and appscan on every push and pull request, and the README badges kept current on the `badges` branch. Actions are pinned by commit and images by digest; its first line marks it as ratifyr's, and deleting that line makes the file the repository's own. A stack has both sample files or neither. |
 | `scripts/validate.py` | Checks `stacks.json` against the files (CI runs it on every PR and tag). |
 
 The guidance paragraphs moved here from ratifyr's agent (`agent/src/preflight_nodes.py`), byte for

@@ -89,6 +89,14 @@ repo-root/
 - Web: `cd apps/web && npm run build && npm start` — Next.js production server on
   `http://localhost:3000` (or `$PORT`).
 
+**Start file and CI**
+- `appscan.json` at the repository root says how to build and start each process, dev and prod. Copy it from
+  the catalog sample `samples/nextjs-fastapi/appscan.json` and change only what this app differs in (a project
+  or assembly name, an extra process). The end-to-end stage boots the app from it, and the appscan Action
+  starts it the same way in CI. List under `config` the names the app needs at startup, never their values.
+- `.github/workflows/ratifyr.yml` (from `samples/nextjs-fastapi/ci.yml`) is written by the platform, not by a
+  feature turn: it scans the code and the running app on every push and keeps the README badges current.
+
 ## Testing
 
 - **API (pytest)**: put tests under `apps/api/tests/`, use `fastapi.testclient.TestClient` (or

@@ -35,6 +35,16 @@ REQUIRED_FILES = ("agents-md/AGENTS.md", "github/copilot-instructions.md", "play
 # A stack's optional `runtimes`: the runtime majors it targets, each a runtime the sandbox can install
 # (bootstrap.sh: .NET via global.json, Node via mise, Python via uv). Majors only, as strings.
 RUNTIME_RE = {"dotnet": re.compile(r"[1-9][0-9]?"), "node": re.compile(r"[1-9][0-9]?"), "python": re.compile(r"3\.[0-9]{1,2}")}
+# A stack's samples/<id>/: the start file (appscan.json) the build stage copies into a generated repo and the
+# CI workflow (ci.yml) ratifyr writes there as .github/workflows/ratifyr.yml. Both or neither.
+SAMPLE_FILES = ("appscan.json", "ci.yml")
+APP_SCHEMA = "https://raw.githubusercontent.com/ratifyr/images/main/appscan/src/appscan/schema/app-1.json"
+# The first line of every ci.yml: ratifyr rewrites the workflow only while it is there.
+CI_MARKER = "# ratifyr-managed:"
+USES_RE = re.compile(r"^\s*-?\s*uses:\s*(\S+)")
+PINNED_ACTION_RE = re.compile(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}")
+IMAGE_RE = re.compile(r"ghcr\.io/[\w./-]+(?:[@:][\w:.-]+)?")
+PINNED_IMAGE_RE = re.compile(r"ghcr\.io/[\w./-]+@sha256:[0-9a-f]{64}")
 
 
 def _runtime_problem(where: str, name: str, major: object, baked: dict[str, list[str]] | None) -> str | None:
@@ -122,6 +132,52 @@ def _tree_problems(root: Path) -> list[str]:
     return found + [p for rel in STAMPED_FILES if (p := _stamped_problem(root, rel))]
 
 
+def _start_file_problems(rel: str, path: Path) -> list[str]:
+    """A sample start file: JSON naming the appscan app schema, some processes, no config names, and no routes
+    or anonymous list (the platform writes those for the app it generated)."""
+    try:
+        app = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return [f"{rel} is not valid JSON: {exc}"]
+    if not isinstance(app, dict):
+        return [f"{rel} must be an object"]
+    found = [] if app.get("$schema") == APP_SCHEMA else [f"{rel}: $schema must be {APP_SCHEMA}"]
+    if not isinstance(app.get("processes"), dict) or not app["processes"]:
+        found.append(f"{rel}: processes must be a non-empty object")
+    found += [f"{rel}: a sample holds no {key} (the platform writes it)" for key in ("routes", "anonymous") if key in app]
+    if app.get("config", []) != []:
+        found.append(f"{rel}: config must be [] (an app adds the names it needs)")
+    return found
+
+
+def _ci_problems(rel: str, path: Path) -> list[str]:
+    """A sample CI workflow: the marker line first, every action pinned to a commit and every image to a digest."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    found = [] if lines and lines[0].startswith(CI_MARKER) else [f"{rel}: the first line must start with '{CI_MARKER}'"]
+    for number, line in enumerate(lines, 1):
+        uses = USES_RE.match(line)
+        if uses and not PINNED_ACTION_RE.fullmatch(uses.group(1)):
+            found.append(f"{rel}:{number}: action {uses.group(1)} must be pinned to a 40-hex commit sha")
+        found += [f"{rel}:{number}: image {ref} must be pinned by @sha256 digest"
+                  for ref in IMAGE_RE.findall(line) if not PINNED_IMAGE_RE.fullmatch(ref)]
+    return found
+
+
+def _sample_problems(root: Path, sid: str) -> list[str]:
+    """One stack's samples/<id>/: both files or neither, each well-formed."""
+    rels = [f"samples/{sid}/{name}" for name in SAMPLE_FILES]
+    present = [(root / rel).is_file() for rel in rels]
+    if not any(present):
+        return []
+    found = [f"{rel} is missing (a stack's samples hold both {' and '.join(SAMPLE_FILES)})"
+             for rel, there in zip(rels, present) if not there]
+    if present[0]:
+        found += _start_file_problems(rels[0], root / rels[0])
+    if present[1]:
+        found += _ci_problems(rels[1], root / rels[1])
+    return found
+
+
 def problems(root: Path, baked: dict[str, list[str]] | None = None) -> list[str]:
     """Every problem in a stacks checkout at `root`, one message each; empty when it is valid."""
     manifest, found = _load_manifest(root)
@@ -135,6 +191,8 @@ def problems(root: Path, baked: dict[str, list[str]] | None = None) -> list[str]
     seen: set[str] = set()
     for i, entry in enumerate(stacks):
         found += _entry_problems(f"stacks[{i}]", entry, root, seen, baked)
+    for sid in sorted(seen):
+        found += _sample_problems(root, sid)
     return found + _tree_problems(root)
 
 
@@ -189,7 +247,51 @@ def _self_test(root: Path) -> None:
             assert any(expect[name] in p for p in found), (name, found)
             print(f"self-test: {name} -> refused: {found[0]}")
     _self_test_runtimes(root)
+    _self_test_samples(root)
     print("self-test: ok")
+
+
+def _edit_sample(root: Path, name: str, edit) -> None:
+    """Rewrite samples/nextjs-dotnet/<name> in a broken copy: `edit` maps its text to the new text."""
+    path = root / "samples" / "nextjs-dotnet" / name
+    path.write_text(edit(path.read_text(encoding="utf-8")), encoding="utf-8")
+
+
+def _edit_start_file(root: Path, edit) -> None:
+    """Rewrite the nextjs-dotnet sample start file after applying `edit` to the parsed document."""
+    def change(text: str) -> str:
+        """The start file's text with `edit` applied."""
+        app = json.loads(text)
+        edit(app)
+        return json.dumps(app)
+    _edit_sample(root, "appscan.json", change)
+
+
+def _self_test_samples(root: Path) -> None:
+    """A broken sample is refused by name: half a pair, a start file that is not the platform's to ship, a
+    workflow without its marker or with an unpinned action or image."""
+    cases = {
+        "half a pair": (lambda r: (r / "samples" / "nextjs-dotnet" / "ci.yml").unlink(), "ci.yml is missing"),
+        "start file not JSON": (lambda r: _edit_sample(r, "appscan.json", lambda t: "{"), "is not valid JSON"),
+        "start file not an object": (lambda r: _edit_sample(r, "appscan.json", lambda t: "[]"), "must be an object"),
+        "other schema": (lambda r: _edit_start_file(r, lambda a: a.update({"$schema": "x"})), "$schema must be"),
+        "no processes": (lambda r: _edit_start_file(r, lambda a: a.update(processes={})), "processes must be"),
+        "routes": (lambda r: _edit_start_file(r, lambda a: a.update(routes=[{"path": "/"}])), "holds no routes"),
+        "config names": (lambda r: _edit_start_file(r, lambda a: a.update(config=[{"name": "X"}])), "config must be []"),
+        "no marker": (lambda r: _edit_sample(r, "ci.yml", lambda t: t.split("\n", 1)[1]), "first line must start"),
+        "action by tag": (lambda r: _edit_sample(r, "ci.yml", lambda t: re.sub(r"checkout@[0-9a-f]{40}", "checkout@v7", t)),
+                          "actions/checkout@v7 must be pinned"),
+        "image by tag": (lambda r: _edit_sample(r, "ci.yml", lambda t: re.sub(r"codescan@sha256:[0-9a-f]{64}", "codescan:latest", t)),
+                         "ghcr.io/ratifyr/codescan:latest must be pinned"),
+    }
+    for name, (breaker, expected) in cases.items():
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = Path(tmp) / "stacks"
+            shutil.copytree(root, copy, ignore=shutil.ignore_patterns(".git"))
+            breaker(copy)
+            found = problems(copy)
+            assert any(expected in p for p in found), (name, found)
+            print(f"self-test: sample {name} -> refused: {found[0]}")
 
 
 def _self_test_runtimes(root: Path) -> None:

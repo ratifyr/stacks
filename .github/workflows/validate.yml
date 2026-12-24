@@ -21,3 +21,28 @@ jobs:
         run: python3 scripts/validate.py
       - name: validator self-test
         run: python3 scripts/validate.py --self-test
+
+  # Each sample start file through the appscan image it is written for: the schema and the rules a schema cannot
+  # say (check-app), and the launch script it renders, for both profiles, parsed by sh -n. A real boot needs the
+  # app; ratifyr's acceptance runs do that.
+  samples:
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    env:
+      APPSCAN_IMAGE: ghcr.io/ratifyr/appscan@sha256:681ac878b18b15e0ac9a0d76d1c37de86d15574c741f9f765b0a3cea7de14daf
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: check-app and launch | sh -n, per sample
+        run: |
+          set -eu
+          run() { docker run --rm --network none -v "$PWD:/src:ro" -w /src "$APPSCAN_IMAGE" "$@"; }
+          for app in samples/*/appscan.json; do
+            run check-app "$app"
+            for profile in prod dev; do
+              run launch "$app" --profile "$profile" | sh -n
+            done
+            echo "$app: check-app ok, launch prod and dev parse"
+          done

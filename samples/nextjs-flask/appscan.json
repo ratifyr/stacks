@@ -1,0 +1,24 @@
+{
+  "$schema": "https://raw.githubusercontent.com/ratifyr/images/main/appscan/src/appscan/schema/app-1.json",
+  "processes": {
+    "api": {
+      "cwd": "apps/api",
+      "tier": "api",
+      "start": {
+        "dev": "python3 -m flask --app app run --port {port}",
+        "prod": "python3 -m gunicorn -b 127.0.0.1:{port} app:app"
+      }
+    },
+    "web": {
+      "cwd": "apps/web",
+      "tier": "ui",
+      "primary": true,
+      "build": {"prod": "npm run build"},
+      "start": {"dev": "npm run dev", "prod": "npx next start -p {port}"},
+      "port_env": "PORT",
+      "env": {"API_BASE_URL": "{url:api}", "AUTH_URL": "{origin:web}"},
+      "depends_on": ["api"]
+    }
+  },
+  "config": []
+}
