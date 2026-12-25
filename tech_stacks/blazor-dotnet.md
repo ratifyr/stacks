@@ -42,9 +42,11 @@ repo-root/
    obj/
    TestResults/
    *.user
+   apps/web/wwwroot/appsettings.Development.json
    ```
 6. In `apps/api/Program.cs`, enable CORS for the web app's dev origin so the two Kestrel processes
-   can talk to each other locally. Read the origin from the environment, falling back to the
+   can talk to each other in development (production is one origin: the API serves the app). Read the
+   origin from the environment, falling back to the
    documented dev port — do NOT hardcode it as the only value:
    ```csharp
    var webOrigin = Environment.GetEnvironmentVariable("WEB_ORIGIN") ?? "http://localhost:5150";
@@ -58,9 +60,20 @@ repo-root/
    value. A policy pinned to the literal 5150 then rejects every browser request, and the failure
    shows up far away as the UI reporting it cannot reach the API — on an app that is entirely
    correct. This was observed twice before the fallback was made an override.
-7. In `apps/web/Program.cs`, register a named `HttpClient` whose `BaseAddress` is the API's dev URL
-   (`http://localhost:5080`), configurable via the `ApiBaseUrl` key in
-   `apps/web/wwwroot/appsettings.json` for other environments (the auth block reads the same key).
+7. In `apps/web/Program.cs`, register a named `HttpClient` whose `BaseAddress` is
+   `builder.Configuration["ApiBaseUrl"] ?? builder.HostEnvironment.BaseAddress` (the auth block reads
+   the same key and default). In production that is the app's own origin, the API serving it. In
+   development `ApiBaseUrl` comes from `apps/web/wwwroot/appsettings.Development.json`, which is
+   git-ignored because the API's port changes: the start file's dev command writes it with the API's
+   real address, and for a `dotnet watch` by hand write `{"ApiBaseUrl": "http://localhost:5080"}`
+   there. Never put `ApiBaseUrl` in `wwwroot/appsettings.json`: production would call that address
+   instead of its own origin. A published app loads only `appsettings.json` and its environment's file,
+   so the Development file never applies there.
+8. Every API route starts with `/api`: change the template controller's `[Route("[controller]")]` to
+   `[Route("api/[controller]")]` (and do the same on every controller), and map minimal-API endpoints
+   inside `app.MapGroup("/api")`; the app calls `api/...` relative to its base address. In production the
+   API serves the app, so every other path is one of the app's pages: a controller at `/orders` would
+   answer a reload of the app's `/orders` page with JSON.
 
 ## Package managers
 
@@ -74,11 +87,39 @@ anywhere in this stack.
 - Web: `dotnet watch --project apps/web` — Blazor WASM dev server on `http://localhost:5150`,
   hot-reloading on save, calling the API above.
 
-**Production**
-- API: `dotnet publish apps/api -c Release -o out/api && dotnet out/api/Api.dll`
-- Web: `dotnet publish apps/web -c Release -o out/web` — static output in
-  `out/web/wwwroot`, served by any static file host (or by the API project itself via
-  `UseStaticFiles`/`MapFallbackToFile` if deploying same-origin, which also removes the CORS need).
+**Production** -- one deploy: the API serves the published app from its `wwwroot`, same origin, so
+production needs no CORS and no `ApiBaseUrl`.
+- Build: `dotnet publish apps/web -c Release -o out/web` (static output in `out/web/wwwroot`), then
+  `dotnet publish apps/api -c Release -o out/api` and copy `out/web/wwwroot/.` into `out/api/wwwroot/`.
+  Start: `cd out/api && dotnet Api.dll`.
+- In `apps/api/Program.cs`, serve the files before `UseAuthentication()`/`UseAuthorization()`. Blazor's
+  ICU data files end in `.dat`, a type `UseStaticFiles` does not serve by default; without the mapping
+  the app's own fallback answers them with `index.html`, the integrity check fails and the app never
+  starts:
+  ```csharp
+  var types = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
+  types.Mappings[".dat"] = "application/octet-stream";
+  app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = types });
+  ```
+  and after `MapControllers()`:
+  ```csharp
+  app.MapFallback("/api/{**path}", () => Results.NotFound()); // an unknown API path is a 404, not the app
+  app.MapFallbackToFile("index.html").AllowAnonymous();  // every other path is one of the app's pages
+  ```
+  The page is the app's shell and holds no data, so it is anonymous even when the API requires sign-in
+  (its fallback policy would otherwise answer 401 to the page itself); the API's token checks protect the
+  data. Serve it through the nonce endpoint in Security headers, which keeps the `.AllowAnonymous()`.
+
+**Start file and CI**
+- `appscan.json` at the repository root says how to build and start each process, dev and prod. Copy it from
+  the catalog sample `samples/blazor-dotnet/appscan.json` and change only what this app differs in (a project
+  or assembly name, an extra process). The web process has no production server of its own: `prod_via` names
+  the API, whose production build publishes the app into its `wwwroot`. Its dev command writes
+  `wwwroot/appsettings.Development.json` with the API's address first (step 7). The end-to-end stage boots the
+  app from it, and the appscan Action starts it the same way in CI. List under `config` the names the app
+  needs at startup, never their values.
+- `.github/workflows/ratifyr.yml` (from `samples/blazor-dotnet/ci.yml`) is written by the platform, not by a
+  feature turn: it scans the code and the running app on every push and keeps the README badges current.
 
 ## Testing
 
@@ -155,11 +196,8 @@ first commit, whether or not this run carries authentication: a Content-Security
 `Referrer-Policy`, and secure cookie flags.
 
 **Web (Blazor WASM, static `out/web/wwwroot`)** -- the WASM app builds to static files with no
-server of its own. The platform has no production recipe for a standalone static SPA, so the
-only case it **production-scans** is the common single-deploy one: the ASP.NET API serves the SPA
-same-origin via `UseStaticFiles`/`MapFallbackToFile`. A separate static host
-(`staticwebapp.config.json`, a `_headers` file, an nginx/CDN rule) is scanned only on the
-**development boot** (`dotnet watch`), whose alerts are advisory -- but ship a clean CSP there too.
+server of its own. The production scan runs against the ASP.NET API serving the app same-origin from
+its `wwwroot` (see Production), so the headers on the `index.html` fallback are the ones that count.
 
 The runtime needs `script-src 'self' 'wasm-unsafe-eval'` (NEVER `unsafe-inline`/`unsafe-eval`).
 Blazor's published `index.html` has **no inline styles** (all CSS is external `.css`), so
@@ -171,7 +209,7 @@ nonce**, put it on that one script tag and in `script-src`. Do this for the `ind
 only -- JSON API responses keep the tight policy below:
 ```csharp
 // Serve the SPA's index.html through this instead of a bare MapFallbackToFile:
-app.MapFallbackToFile("index.html");  // -> replace with an endpoint that, per request:
+app.MapFallbackToFile("index.html").AllowAnonymous();  // -> replace with an anonymous fallback that, per request:
 //   var nonce = Convert.ToBase64String(RandomNumberGenerator.GetBytes(16));
 //   var html = (await File.ReadAllTextAsync(indexPath))
 //       .Replace("<script type=\"importmap\">", $"<script type=\"importmap\" nonce=\"{nonce}\">");
@@ -182,8 +220,7 @@ app.MapFallbackToFile("index.html");  // -> replace with an endpoint that, per r
 //   return Results.Content(html, "text/html");
 ```
 (Validated: this exact policy boots Blazor clean with zero CSP violations; dropping the importmap
-nonce leaves it stuck on the loading screen. A separate static host that cannot mint a per-request
-nonce should at least drop `'unsafe-inline'`; its scan is advisory.)
+nonce leaves it stuck on the loading screen.)
 
 **API (ASP.NET, `apps/api/Program.cs`)** -- a response-header middleware early in the pipeline,
 before `UseAuthentication()`/`MapControllers()`:
@@ -198,8 +235,8 @@ app.Use(async (ctx, next) =>
     await next();
 });
 ```
-This policy (`default-src 'none'`) is the tightest and is correct for JSON responses. When this
-project also serves the SPA same-origin, leave this middleware as-is for the API routes and set the
+This policy (`default-src 'none'`) is the tightest and is correct for JSON responses. The API also
+serves the SPA same-origin: leave this middleware as-is for the API routes and set the
 looser SPA policy with its per-request nonce on the `index.html` fallback only (the snippet above) --
 never widen this blanket middleware to `'wasm-unsafe-eval'`/`'nonce'`, or the JSON API inherits a
 needlessly loose policy. Any cookie it sets uses
@@ -261,7 +298,8 @@ values, and never put them only in `appsettings.Development.json`.
   }).AllowAnonymous();
   ```
   Exactly these three keys, never a secret.
-- **Web** (Blazor MSAL): the static host serves the app to everyone, so REAL enforcement is the
+- **Web** (Blazor MSAL): the app's shell is served to everyone (by the dev server, and by the API's
+  anonymous fallback in production), so REAL enforcement is the
   API's token validation. Keep the plain `dotnet new blazorwasm` scaffold (step 1) and add
   `dotnet add apps/web package Microsoft.Authentication.WebAssembly.Msal --version 10.*` plus the pieces the
   `-au SingleOrg` template would have generated: `Pages/Authentication.razor` (`@page
@@ -272,12 +310,12 @@ values, and never put them only in `appsettings.Development.json`.
   too (they are already signed in, so it would just bounce them straight back to this same page,
   a redirect loop); render an access-denied message instead, e.g. `<p>You do not have access to
   this page</p>`. Never put an `AzureAd` block in `wwwroot/appsettings.json`; the
-  config is fetched at startup. There is no dev proxy, so the fetch goes to the API's origin -- the
-  same base URL step 7's named `api` client already reads (spec section 6's "same origin" does not
-  apply to a stack without a proxy); the API's CORS policy already admits the web origin:
+  config is fetched at startup, from the same base URL step 7's named `api` client reads: the app's
+  own origin in production, the API's origin in development (no dev proxy; the API's CORS policy
+  already admits the web origin):
   ```csharp
   // The SAME key and default the step-7 named "api" HttpClient uses for its BaseAddress.
-  var apiBase = builder.Configuration["ApiBaseUrl"] ?? "http://localhost:5080";
+  var apiBase = builder.Configuration["ApiBaseUrl"] ?? builder.HostEnvironment.BaseAddress;
   using var boot = new HttpClient { BaseAddress = new Uri(apiBase) };
   var auth = await boot.GetFromJsonAsync<AuthConfig>("api/auth-config")
       ?? throw new InvalidOperationException("GET /api/auth-config returned nothing");

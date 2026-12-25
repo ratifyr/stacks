@@ -1,0 +1,23 @@
+{
+  "$schema": "https://raw.githubusercontent.com/ratifyr/images/main/appscan/src/appscan/schema/app-1.json",
+  "processes": {
+    "api": {
+      "cwd": "apps/api",
+      "tier": "api",
+      "build": {"prod": "npm --prefix ../web run build && dotnet publish -c Release -o {out} && mkdir -p {out}/wwwroot && cp -R ../web/dist/web/browser/. {out}/wwwroot/"},
+      "start": {"dev": "dotnet run --no-launch-profile", "prod": "cd {out} && dotnet Api.dll"},
+      "port_env": "ASPNETCORE_URLS",
+      "port_format": "http://127.0.0.1:{port}"
+    },
+    "web": {
+      "cwd": "apps/web",
+      "tier": "ui",
+      "primary": true,
+      "start": {"dev": "npm start -- --host 127.0.0.1 --port {port}"},
+      "env": {"API_BASE_URL": "{url:api}"},
+      "depends_on": ["api"],
+      "prod_via": "api"
+    }
+  },
+  "config": []
+}

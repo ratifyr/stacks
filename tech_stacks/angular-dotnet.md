@@ -49,24 +49,30 @@ repo-root/
    TestResults/
    *.user
    ```
-6. In `apps/web/src/environments/`, point the API base URL at `/api` (dev) and the real API origin
-   (prod); add `apps/web/proxy.conf.js` — a `.js` file, NOT `.json`:
+6. The app calls the API at `/api` on its own origin in every environment: in development the dev
+   server proxies `/api` to the API, and in production the API serves the app itself (see Production).
+   Add `apps/web/proxy.conf.js` — a `.js` file, NOT `.json`:
    ```js
    // .js because a .json proxy file cannot read the environment, and the API's port is not
    // guaranteed to be 5080: the e2e harness starts it on a port it verifies is free and exports
    // API_BASE_URL with the real value. A .json pinned to 5080 silently proxies to nothing the
    // moment that port is taken, and the failure surfaces as the UI being unable to reach the API
-   // on an app that is entirely correct.
+   // on an app that is entirely correct. The path is forwarded as it is: the API's routes start
+   // with /api too (step 8).
    module.exports = {
      "/api": {
        target: process.env.API_BASE_URL || "http://localhost:5080",
        secure: false,
-       pathRewrite: { "^/api": "" },
      },
    };
    ```
 7. In `apps/web/angular.json`, set the `serve` target's `options.proxyConfig` to
    `"apps/web/proxy.conf.js"`.
+8. Every API route starts with `/api`: change the template controller's `[Route("[controller]")]` to
+   `[Route("api/[controller]")]` (and do the same on every controller), and map minimal-API endpoints
+   inside `app.MapGroup("/api")`. In production the API serves the app, so every other path is one of
+   the app's pages: a controller at `/orders` would answer a reload of the app's `/orders` page with
+   JSON.
 
 ## Package managers
 
@@ -81,11 +87,30 @@ repo-root/
 - Web: `cd apps/web && npm start` — Angular dev server on `http://localhost:4200`, proxying `/api`
   calls to the API above.
 
-**Production**
-- API: `dotnet publish apps/api -c Release -o out/api && dotnet out/api/Api.dll`
-- Web: `cd apps/web && npm run build` — static output in `apps/web/dist/web/browser`, served by any
-  static file host (or by the API itself via `UseStaticFiles`/`MapFallbackToFile` if deploying
-  same-origin).
+**Production** -- one deploy: the API serves the built app from its `wwwroot`, same origin, so
+production needs no proxy and no CORS.
+- Build: `cd apps/web && npm run build` (static output in `apps/web/dist/web/browser`), then
+  `dotnet publish apps/api -c Release -o out/api` and copy `apps/web/dist/web/browser/.` into
+  `out/api/wwwroot/`. Start: `cd out/api && dotnet Api.dll`.
+- In `apps/api/Program.cs`, `app.UseStaticFiles();` before `UseAuthentication()`/`UseAuthorization()`,
+  and after `MapControllers()`:
+  ```csharp
+  app.MapFallback("/api/{**path}", () => Results.NotFound()); // an unknown API path is a 404, not the app
+  app.MapFallbackToFile("index.html").AllowAnonymous();  // every other path is one of the app's pages
+  ```
+  The page is the app's shell and holds no data, so it is anonymous even when the API requires sign-in
+  (its fallback policy would otherwise answer 401 to the page itself); the API's token checks protect the
+  data. Serve it through the nonce endpoint in Security headers, which keeps the `.AllowAnonymous()`.
+
+**Start file and CI**
+- `appscan.json` at the repository root says how to build and start each process, dev and prod. Copy it from
+  the catalog sample `samples/angular-dotnet/appscan.json` and change only what this app differs in (a project
+  or assembly name, an extra process). The web process has no production server of its own: `prod_via` names
+  the API, whose production build builds the app into its `wwwroot`. The end-to-end stage boots the app from
+  it, and the appscan Action starts it the same way in CI. List under `config` the names the app needs at
+  startup, never their values.
+- `.github/workflows/ratifyr.yml` (from `samples/angular-dotnet/ci.yml`) is written by the platform, not by a
+  feature turn: it scans the code and the running app on every push and keeps the README badges current.
 
 ## Testing
 
@@ -171,11 +196,8 @@ first commit, whether or not this run carries authentication: a Content-Security
 `Referrer-Policy`, and secure cookie flags.
 
 **Web (Angular, static `dist/<app>/browser`)** -- Angular builds to static files with no server of
-its own. The platform has no production recipe for a standalone static SPA, so the only case it
-**production-scans** is the common single-deploy one: the ASP.NET API serves the SPA same-origin via
-`UseStaticFiles`/`MapFallbackToFile`. A separate static host (`staticwebapp.config.json`, a
-`_headers` file, an nginx/CDN rule) is scanned only on the **development boot** (`npm start`), whose
-alerts are advisory -- but ship a clean CSP there too.
+its own. The production scan runs against the ASP.NET API serving the app same-origin from its
+`wwwroot` (see Production), so the headers on the `index.html` fallback are the ones that count.
 
 Angular ships no inline `<script>`, so `script-src 'self'` is enough. But Angular injects its
 component styles as inline `<style>` at runtime (emulated view encapsulation), so `style-src 'self'`
@@ -187,7 +209,7 @@ nonce per request, put it on `<app-root ngCspNonce="...">` in the served `index.
 below:
 ```csharp
 // Serve the SPA's index.html through this instead of a bare MapFallbackToFile:
-app.MapFallbackToFile("index.html");  // -> replace with an endpoint that, per request:
+app.MapFallbackToFile("index.html").AllowAnonymous();  // -> replace with an anonymous fallback that, per request:
 //   var nonce = Convert.ToBase64String(RandomNumberGenerator.GetBytes(16));
 //   var html = (await File.ReadAllTextAsync(indexPath))
 //       .Replace("<app-root></app-root>", $"<app-root ngCspNonce=\"{nonce}\"></app-root>");
@@ -198,8 +220,7 @@ app.MapFallbackToFile("index.html");  // -> replace with an endpoint that, per r
 //   return Results.Content(html, "text/html");
 ```
 (Validated: this exact policy renders Angular with zero CSP violations and ZAP finds no Medium;
-`style-src 'self'` without the nonce leaves a blocked-inline-style violation. A separate static host
-that cannot mint a per-request nonce should at least drop `'unsafe-inline'`; its scan is advisory.)
+`style-src 'self'` without the nonce leaves a blocked-inline-style violation.)
 
 **API (ASP.NET, `apps/api/Program.cs`)** -- a response-header middleware early in the pipeline,
 before `UseAuthentication()`/`MapControllers()`:
@@ -214,8 +235,8 @@ app.Use(async (ctx, next) =>
     await next();
 });
 ```
-This policy (`default-src 'none'`) is the tightest and is correct for JSON responses. When this
-project also serves the SPA same-origin, leave this middleware as-is for the API routes and set the
+This policy (`default-src 'none'`) is the tightest and is correct for JSON responses. The API also
+serves the SPA same-origin: leave this middleware as-is for the API routes and set the
 looser SPA policy with its per-request nonce on the `index.html` fallback only (the snippet above) --
 never widen this blanket middleware with `'nonce'`/`style-src`, or the JSON API inherits a needlessly
 loose policy. Any cookie it sets uses
@@ -267,7 +288,7 @@ values, and never put them only in `appsettings.Development.json`.
   tenant or role answers 403 -- never a 200 login page.
 - **Auth config for the SPA** (anonymous by design, and not an allowlist entry):
   ```csharp
-  app.MapGet("/auth-config", (IConfiguration c) => new
+  app.MapGet("/api/auth-config", (IConfiguration c) => new
   {
       instance = c["AzureAd:Instance"],
       tenantId = c["AzureAd:TenantId"],
@@ -275,7 +296,8 @@ values, and never put them only in `appsettings.Development.json`.
   }).AllowAnonymous();
   ```
   Exactly these three keys, never a secret.
-- **Web** (`@azure/msal-angular`): the dev server serves the SPA shell to everyone, so REAL
+- **Web** (`@azure/msal-angular`): the SPA shell is served to everyone (by the dev server, and by the
+  API's anonymous fallback in production), so REAL
   enforcement is the API's token validation. `npm install @azure/msal-browser@5 @azure/msal-angular@6`
   (the majors the platform verified -- see the pins below), then fetch the config BEFORE
   bootstrapping. In `src/main.ts`, keep the scaffold's own root component and `appConfig` and ADD the
@@ -312,8 +334,8 @@ values, and never put them only in `appsettings.Development.json`.
   call instead of providing it twice. Put every non-allowlisted route under one parent route with
   `canActivateChild: [MsalGuard]` (it redirects to sign-in when no account is signed in), and call
   `inject(MsalService).handleRedirectObservable().subscribe()` in the root component's constructor.
-  `proxy.conf.js` strips `/api`, so map the auth-config endpoint on the API at `/auth-config`; the
-  browser still fetches `/api/auth-config`.
+  The browser fetches `/api/auth-config` from its own origin: through the dev proxy in development,
+  from the API serving the app in production.
 
 ## Stack facts
 
