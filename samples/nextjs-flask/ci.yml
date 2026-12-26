@@ -13,8 +13,8 @@ on:
 permissions: {}
 
 env:
-  CODESCAN_IMAGE: ghcr.io/ratifyr/codescan@sha256:8e5d4bc59f1ea59c32281fe3a9b842141a56989779a7dacfb7e9cbfd9a378796
-  APPSCAN_IMAGE: ghcr.io/ratifyr/appscan@sha256:8854d5169b28ece26d620b80035fc01d4d35bb9d463789774aa2fbc8796983d5
+  CODESCAN_IMAGE: ghcr.io/ratifyr/codescan@sha256:b365d3fe046fb4572819683b167e545bf9873da94c5ff4312399991d684fd702
+  APPSCAN_IMAGE: ghcr.io/ratifyr/appscan@sha256:1a4de37271274c937a4c91b8d5d32d2cf63ae6902a148e93e809cefce153bf13
 
 jobs:
   scan:
@@ -38,12 +38,12 @@ jobs:
           apps/api/.venv/bin/pip install -r apps/api/requirements.txt
           echo "$PWD/apps/api/.venv/bin" >> "$GITHUB_PATH"
           npm ci --prefix apps/web
-      - uses: ratifyr/images/codescan@7aea40eebe6f6bb09c7a3792948582cbe0e0bdbb
+      - uses: ratifyr/images/codescan@f5d067c1565df36ade8ff7cab8d71f8f6f8ff849
         id: code
         with:
           image: ${{ env.CODESCAN_IMAGE }}
           fail-on-gating: "false"
-      - uses: ratifyr/images/appscan@7aea40eebe6f6bb09c7a3792948582cbe0e0bdbb
+      - uses: ratifyr/images/appscan@f5d067c1565df36ade8ff7cab8d71f8f6f8ff849
         id: app
         with:
           image: ${{ env.APPSCAN_IMAGE }}

@@ -30,7 +30,7 @@ jobs:
     permissions:
       contents: read
     env:
-      APPSCAN_IMAGE: ghcr.io/ratifyr/appscan@sha256:8854d5169b28ece26d620b80035fc01d4d35bb9d463789774aa2fbc8796983d5
+      APPSCAN_IMAGE: ghcr.io/ratifyr/appscan@sha256:1a4de37271274c937a4c91b8d5d32d2cf63ae6902a148e93e809cefce153bf13
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
