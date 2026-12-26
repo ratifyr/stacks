@@ -279,8 +279,23 @@ because its `script-src` nonce is minted per request.
   `style-src 'unsafe-inline'` CSP in `next.config.ts`: that only swaps it for a 10055
   ("style-src unsafe-inline") Medium the fixer cannot clear. Instead point Auth.js at your OWN
   pages, which ride the nonce CSP like any other document route --
-  `pages: { signIn: "/signin", error: "/signin" }` in the Auth.js config (or a dedicated
-  `/auth/error` route); `/signin` is already an allowlisted document route above.
+  `pages: { signIn: "/signin", error: "/signin/error" }` in the Auth.js config. Both are anonymous
+  document routes already: `isAnonymous` above and the Authentication section's matcher take `/signin`
+  and every path under it.
+  Never point `error` at `/signin`: that route signs in again, so a sign-in that fails (an identity
+  provider that cannot be reached, a misconfigured tenant) becomes an endless redirect loop.
+  `src/app/signin/error/page.tsx` shows the failure and a way back, and never calls `signIn`:
+  ```tsx
+  export default function SignInError() {
+    return (
+      <main>
+        <h1>Sign-in did not complete</h1>
+        <p>Please try again. If it keeps failing, the sign-in service may be unavailable.</p>
+        <a href="/signin">Try again</a>
+      </main>
+    );
+  }
+  ```
 - Cookies: every cookie your code sets carries `HttpOnly; Secure; SameSite=Lax` (Auth.js already
   sets these on its session cookie over https).
 
