@@ -116,13 +116,13 @@ production needs no proxy and no CORS.
 - **API (xUnit + coverlet)**: `dotnet new xunit -o apps/api.Tests -n Api.Tests`, then
   `dotnet add apps/api.Tests reference apps/api/Api.csproj`, `dotnet add apps/api.Tests package
   coverlet.msbuild`, and `dotnet sln add apps/api.Tests/Api.Tests.csproj`. Run with `dotnet test`.
-- **Web (Vitest)**: install with `cd apps/web && npm install -D vitest @analogjs/vite-plugin-angular
-  @analogjs/platform jsdom @vitest/coverage-v8`, add a `vite.config.ts` using the `angular()` plugin
-  with `test: { globals: true, environment: "jsdom", setupFiles: ["src/test-setup.ts"],
-  passWithNoTests: true }`, and a `src/test-setup.ts` that initializes Angular's TestBed
-  environment. `passWithNoTests` matters: retiring a package's last criteria can delete its last
-  test file, and without it a package with no test file left is a hard runner error, not a pass. Run
-  with `npx vitest run`.
+- **Web (Vitest, built into the Angular CLI)**: `ng new` already sets it up. `ng test` runs Vitest
+  in Node with jsdom through the `@angular/build:unit-test` builder, which also initializes Angular's
+  TestBed, so add no `vite.config.ts`, no `src/test-setup.ts` and no second Vitest install. Add the
+  coverage provider as a saved dev dependency, `cd apps/web && npm install -D @vitest/coverage-v8`,
+  so a fresh clone can replay the coverage contract. Run with `npx ng test --watch=false`. `ng test`
+  stops with an error when no `*.spec.ts` file is left, and no option turns that into a pass, so keep
+  the root component's `src/app/app.spec.ts` from `ng new`: retiring a page's criteria never deletes it.
 
 **Coverage contract** (this pipeline's coverage gate replays `.ai-dev-workflow/coverage-commands.json`
 when present, INSTEAD of its own dotnet/js legacy fallback -- a partial contract silently exempts
@@ -138,8 +138,8 @@ one):
       "root": ""
     },
     {
-      "command": "npx vitest run --coverage --coverage.reporter=json-summary",
-      "artifact": "apps/web/coverage/coverage-summary.json",
+      "command": "npx ng test --watch=false --coverage --coverage-reporters=json-summary",
+      "artifact": "apps/web/coverage/web/coverage-summary.json",
       "format": "istanbul-json-summary",
       "root": "apps/web"
     }
