@@ -13,8 +13,8 @@ on:
 permissions: {}
 
 env:
-  CODESCAN_IMAGE: ghcr.io/ratifyr/codescan@sha256:d9a4da1ad975f9f97bd3d9979aee34eea67a4659d36a95a9a5bbc3a1bc740fa2
-  APPSCAN_IMAGE: ghcr.io/ratifyr/appscan@sha256:b745ad01e486a90678bded070a32b3955010e24c81078fdbbb511874eda5aef4
+  CODESCAN_IMAGE: ghcr.io/ratifyr/codescan@sha256:8e5d4bc59f1ea59c32281fe3a9b842141a56989779a7dacfb7e9cbfd9a378796
+  APPSCAN_IMAGE: ghcr.io/ratifyr/appscan@sha256:8854d5169b28ece26d620b80035fc01d4d35bb9d463789774aa2fbc8796983d5
 
 jobs:
   scan:
@@ -38,12 +38,12 @@ jobs:
         run: |
           dotnet restore apps/api
           npm ci --prefix apps/web
-      - uses: ratifyr/images/codescan@5f98150bd109369962457a931c3a96e90e6097f9
+      - uses: ratifyr/images/codescan@7aea40eebe6f6bb09c7a3792948582cbe0e0bdbb
         id: code
         with:
           image: ${{ env.CODESCAN_IMAGE }}
           fail-on-gating: "false"
-      - uses: ratifyr/images/appscan@5f98150bd109369962457a931c3a96e90e6097f9
+      - uses: ratifyr/images/appscan@7aea40eebe6f6bb09c7a3792948582cbe0e0bdbb
         id: app
         with:
           image: ${{ env.APPSCAN_IMAGE }}
