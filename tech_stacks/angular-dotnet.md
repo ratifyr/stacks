@@ -62,7 +62,6 @@ repo-root/
    module.exports = {
      "/api": {
        target: process.env.API_BASE_URL || "http://localhost:5080",
-       secure: false,
      },
    };
    ```
