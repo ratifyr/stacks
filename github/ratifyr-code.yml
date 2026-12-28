@@ -1,0 +1,87 @@
+# ratifyr-managed: ratifyr rewrites this file on its next run while this line is here. Delete the line to keep your own edits.
+# Scans the code (codescan) on every push and pull request, and keeps the README's code badges current on the
+# badges branch (badges/<name>.svg and .json). For a repository built on no stack sample: how CI would install
+# its dependencies is not known, so the running app (appscan) is scanned in ratifyr's own run only, not here.
+name: ratifyr
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  CODESCAN_IMAGE: ghcr.io/ratifyr/codescan@sha256:2723dec2da58a9e3fcef0743e2092b478724ed903d6a25387dea66351a32526a
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ratifyr/images/codescan@5def1e96860df7347ca38a48060c9014da472694
+        id: code
+        with:
+          image: ${{ env.CODESCAN_IMAGE }}
+          fail-on-gating: "false"
+      - name: collect badges
+        if: always()
+        env:
+          CODE_BADGES: ${{ steps.code.outputs.badges }}
+        run: |
+          mkdir -p badges
+          if [ -n "$CODE_BADGES" ] && [ -d "$CODE_BADGES" ]; then cp "$CODE_BADGES"/*.json "$CODE_BADGES"/*.svg badges/ 2>/dev/null || true; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: badges
+          path: badges/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: verdict
+        env:
+          CODE: ${{ steps.code.outputs.exit-code }}
+        run: |
+          echo "codescan exit ${CODE:-?} (0 clean, 1 blocking findings, 2 incomplete; see the job summary)"
+          [ "$CODE" = "0" ]
+
+  badges:
+    needs: scan
+    if: always() && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: badges
+          path: badges
+      - name: commit to the badges branch (badges/<name>.svg and .json)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          ls badges/*.json > /dev/null
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git init -q site
+          cd site
+          git remote add origin "https://github.com/${REPO}.git"
+          if git -c "http.extraheader=$auth" fetch -q --depth 1 origin badges; then
+            git checkout -q -b badges FETCH_HEAD
+          else
+            git checkout -q --orphan badges
+          fi
+          mkdir -p badges
+          cp ../badges/* badges/
+          git add -A
+          if git diff --cached --quiet; then echo "badges unchanged"; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Badges for ${SHA}"
+          git -c "http.extraheader=$auth" push -q origin HEAD:badges

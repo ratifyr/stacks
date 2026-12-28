@@ -41,6 +41,9 @@ SAMPLE_FILES = ("appscan.json", "ci.yml")
 APP_SCHEMA = "https://raw.githubusercontent.com/ratifyr/images/main/appscan/src/appscan/schema/app-1.json"
 # The first line of every ci.yml: ratifyr rewrites the workflow only while it is there.
 CI_MARKER = "# ratifyr-managed:"
+# The workflow ratifyr writes into a repository built on no stack sample: the code scan and its badges only (no
+# app scan: how such a repository installs its dependencies is unknown). Optional; checked like a sample's ci.yml.
+CODE_WORKFLOW = "github/ratifyr-code.yml"
 USES_RE = re.compile(r"^\s*-?\s*uses:\s*(\S+)")
 PINNED_ACTION_RE = re.compile(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}")
 IMAGE_RE = re.compile(r"ghcr\.io/[\w./-]+(?:[@:][\w:.-]+)?")
@@ -129,6 +132,8 @@ def _tree_problems(root: Path) -> list[str]:
     found = [f"{key}/guidance.md is missing (the agent appends it to AGENTS.md)"
              for key in GUIDANCE_KEYS if not (root / key / "guidance.md").is_file()]
     found += [f"{rel} is missing" for rel in REQUIRED_FILES if not (root / rel).is_file()]
+    if (root / CODE_WORKFLOW).is_file():
+        found += _ci_problems(CODE_WORKFLOW, root / CODE_WORKFLOW)
     return found + [p for rel in STAMPED_FILES if (p := _stamped_problem(root, rel))]
 
 
@@ -251,10 +256,15 @@ def _self_test(root: Path) -> None:
     print("self-test: ok")
 
 
-def _edit_sample(root: Path, name: str, edit) -> None:
-    """Rewrite samples/nextjs-dotnet/<name> in a broken copy: `edit` maps its text to the new text."""
-    path = root / "samples" / "nextjs-dotnet" / name
+def _edit_file(root: Path, rel: str, edit) -> None:
+    """Rewrite <rel> in a broken copy: `edit` maps its text to the new text."""
+    path = root / rel
     path.write_text(edit(path.read_text(encoding="utf-8")), encoding="utf-8")
+
+
+def _edit_sample(root: Path, name: str, edit) -> None:
+    """Rewrite samples/nextjs-dotnet/<name> in a broken copy (_edit_file)."""
+    _edit_file(root, f"samples/nextjs-dotnet/{name}", edit)
 
 
 def _edit_start_file(root: Path, edit) -> None:
@@ -283,6 +293,10 @@ def _self_test_samples(root: Path) -> None:
                           "actions/checkout@v7 must be pinned"),
         "image by tag": (lambda r: _edit_sample(r, "ci.yml", lambda t: re.sub(r"codescan@sha256:[0-9a-f]{64}", "codescan:latest", t)),
                          "ghcr.io/ratifyr/codescan:latest must be pinned"),
+        "code workflow action by tag": (lambda r: _edit_file(r, CODE_WORKFLOW, lambda t: re.sub(r"checkout@[0-9a-f]{40}", "checkout@v7", t)),
+                                        f"{CODE_WORKFLOW}:"),
+        "code workflow without marker": (lambda r: _edit_file(r, CODE_WORKFLOW, lambda t: t.split("\n", 1)[1]),
+                                         f"{CODE_WORKFLOW}: the first line must start"),
     }
     for name, (breaker, expected) in cases.items():
         with tempfile.TemporaryDirectory() as tmp:

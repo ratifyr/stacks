@@ -27,6 +27,7 @@ repository called `ratifyr-stacks`.
 | `tech_stacks/<id>.md` | The stack document shown in the tech-stack picker, editable before approval, then written to `.ai-dev-workflow/tech-stack.md` in the target repository. Its first `# ` heading is the title the picker shows. |
 | `agents-md/AGENTS.md` | The `AGENTS.md` written into a new repository. |
 | `github/copilot-instructions.md` | `.github/copilot-instructions.md` for GitHub Copilot. |
+| `github/ratifyr-code.yml` | The CI workflow ratifyr writes as `.github/workflows/ratifyr.yml` into a repository built on no stack sample: codescan on every push and pull request and the code badges on the `badges` branch. No appscan: how such a repository installs its dependencies is unknown, so its running app is scanned in ratifyr's own run only. Pinned and marked like a sample's `ci.yml`. |
 | `playwright/playwright.config.ts` | The Playwright config the end-to-end stage gives the model as the reference shape. |
 | `dotnet/Directory.Build.props` | Written at a .NET solution root: analyzers and build rules. |
 | `python/ruff.toml`, `python/mypy.ini` | Written at a Python project root: lint and typing rules. |
