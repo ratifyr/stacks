@@ -13,3 +13,5 @@ Before opening a pull request:
    bumps its `aidw-template-version` stamp.
 3. A new stack gets a new, permanent `id`; existing ids are never renamed or reused.
 4. Scaffold and build commands use only the toolchain ratifyr's sandbox ships (see README).
+5. A new rule in `scripts/validate.py` comes with a `--self-test` case that fails without it. CI runs the
+   validator, its self-test under coverage and the samples' start-file checks on every pull request and push.
