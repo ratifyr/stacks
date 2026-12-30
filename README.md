@@ -3,6 +3,7 @@
 [![validate](https://github.com/ratifyr/stacks/actions/workflows/validate.yml/badge.svg)](https://github.com/ratifyr/stacks/actions/workflows/validate.yml)
 [![CodeQL](https://github.com/ratifyr/stacks/actions/workflows/codeql.yml/badge.svg)](https://github.com/ratifyr/stacks/security/code-scanning)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/ratifyr/stacks/badge)](https://scorecard.dev/viewer/?uri=github.com/ratifyr/stacks)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/19044/badge)](https://www.bestpractices.dev/projects/19044)
 [![Code Health](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fratifyr%2Fstacks%2Fbadges%2Fbadges%2Fhealth.json)](https://github.com/ratifyr/stacks/actions/workflows/quality.yml)
 [![security](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fratifyr%2Fstacks%2Fbadges%2Fbadges%2Fsecurity.json)](https://github.com/ratifyr/stacks/actions/workflows/quality.yml)
 [![maintainability](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fratifyr%2Fstacks%2Fbadges%2Fbadges%2Fmaintainability.json)](https://github.com/ratifyr/stacks/actions/workflows/quality.yml)
