@@ -72,6 +72,7 @@ jobs:
           cov() { uvx --from "coverage==$COVERAGE_VERSION" coverage "$@"; }
           cov run --branch scripts/validate.py --self-test
           cov run --branch -a scripts/validate.py
+          cov run --branch -a scripts/release_notes.py --self-test
           pct=$(cov report --format=total)
           mkdir -p badges
           color=$([ "$pct" -ge 90 ] && echo brightgreen || ([ "$pct" -ge "$COVERAGE_FLOOR" ] && echo green || echo red))

@@ -1,0 +1,35 @@
+name: release
+
+# A GitHub Release for each v* tag. Its notes come from scripts/release_notes.py: the tag's message, the commits since
+# the previous tag (dependency updates apart) and the CVE or GHSA ids they name (OpenSSF release_notes and
+# release_notes_vulns).
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+jobs:
+  release:
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: the release, with its notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # The annotated tag object itself (its message), whatever form the checkout left the ref in.
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          before=$(git tag -l 'v*' --sort=v:refname | awk -v t="$TAG" '$0 == t { print prev; exit } { prev = $0 }')
+          {
+            git tag -l --format='%(contents:subject)%0a%0a%(contents:body)' "$TAG"
+            printf '\036'
+            git log --no-merges --format='%an%x1f%s%x1f%b%x1e' "${before:+$before..}$TAG"
+          } | python3 scripts/release_notes.py > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
